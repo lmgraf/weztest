@@ -15,9 +15,10 @@ run the test suite and formatting check from the repository root:
 
 ```sh
 busted
+lua examples/core.lua
 stylua --check .
 ```
 
 `busted` discovers specs under `tests/` and loads project modules from `lua/`.
-StyLua checks Lua files without changing them; run `stylua .` to apply
-formatting.
+`lua examples/core.lua` runs the standalone lifecycle example. StyLua checks Lua
+files without changing them; run `stylua .` to apply formatting.

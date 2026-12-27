@@ -21,6 +21,7 @@ jobs:
 
       - name: Install Busted 2.3.0
         run: luarocks install busted 2.3.0-1
+
       - name: Install StyLua
         uses: taiki-e/install-action@v2
         with:
@@ -28,5 +29,9 @@ jobs:
 
       - name: Check formatting
         run: stylua --check .
+
+      - name: Run core example
+        run: lua examples/core.lua
+
       - name: Run tests
         run: busted
