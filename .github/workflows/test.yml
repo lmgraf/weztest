@@ -1,0 +1,32 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Lua 5.4
+        uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "5.4"
+
+      - name: Set up LuaRocks
+        uses: leafo/gh-actions-luarocks@v6
+
+      - name: Install Busted 2.3.0
+        run: luarocks install busted 2.3.0-1
+      - name: Install StyLua
+        uses: taiki-e/install-action@v2
+        with:
+          tool: stylua
+
+      - name: Check formatting
+        run: stylua --check .
+      - name: Run tests
+        run: busted

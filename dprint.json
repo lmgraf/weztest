@@ -1,0 +1,11 @@
+{
+  "indentWidth": 2,
+  "lineWidth": 80,
+  "newLineKind": "lf",
+  "includes": ["**/*.json", "**/*.toml", "**/*.md"],
+  "plugins": [
+    "npm:@dprint/json@0.28.3",
+    "npm:@dprint/toml@0.11.3",
+    "npm:@dprint/markdown@0.31.1"
+  ]
+}

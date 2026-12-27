@@ -1,0 +1,17 @@
+# LuaRocks and local Lua build output
+luarocks.lock
+*.rock
+*.rockspec~
+
+# Editor and operating system files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Test and coverage output
+coverage/
+luacov.*
+tests/**/*.sock
