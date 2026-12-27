@@ -273,6 +273,7 @@ function M.new()
     },
   }
   require("weztest.global").attach(env)
+  require("weztest.actions").attach(env)
   return setmetatable(env, Environment)
 end
 
