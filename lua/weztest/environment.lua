@@ -272,6 +272,7 @@ function M.new()
       destroy = {},
     },
   }
+  require("weztest.global").attach(env)
   return setmetatable(env, Environment)
 end
 
