@@ -6,9 +6,15 @@
 ---@field modules table<string, any> Previously cached plugin modules.
 ---@field namespaces string[] Plugin namespaces managed by this installation.
 
+---@class WeztestLifecycleHooks
+---@field uninstall function[] Hooks run whenever this environment is uninstalled.
+---@field destroy function[] Hooks run when this environment is destroyed.
+
 ---@class WeztestEnvironmentState
 ---@field installed boolean Whether this environment currently owns the module cache.
+---@field destroyed boolean Whether this environment has reached its terminal state.
 ---@field installation WeztestInstallSnapshot|nil Cache snapshot for the active installation.
+---@field hooks WeztestLifecycleHooks Lifecycle hooks owned by this environment.
 
 ---@class WeztestEnvironment
 ---@field wezterm table<string, any> Stable fake module table owned by this environment.
@@ -17,6 +23,8 @@ Environment.__index = Environment
 
 ---@class WeztestEnvironmentModule
 ---@field new fun(): WeztestEnvironment Create an isolated test environment.
+---@field on_uninstall fun(env: WeztestEnvironment, hook: function)
+---@field on_destroy fun(env: WeztestEnvironment, hook: function)
 local M = {}
 
 ---@type WeztestEnvironment|nil
@@ -91,6 +99,41 @@ local function remove_matching_modules(namespaces)
   end
 end
 
+---@param hooks function[]
+---@return string[]
+local function run_hooks(hooks)
+  ---@type string[]
+  local failures = {}
+  for index = #hooks, 1, -1 do
+    local ok, failure = pcall(hooks[index])
+    if not ok then
+      failures[#failures + 1] = tostring(failure)
+    end
+  end
+  return failures
+end
+
+---@param failures string[]
+---@param new_failures string[]
+local function append_failures(failures, new_failures)
+  for _, failure in ipairs(new_failures) do
+    failures[#failures + 1] = failure
+  end
+end
+
+---@param operation string
+---@param failures string[]
+local function report_failures(operation, failures)
+  if #failures > 0 then
+    error(
+      operation
+        .. " failed during cleanup hooks:\n"
+        .. table.concat(failures, "\n"),
+      0
+    )
+  end
+end
+
 ---Attach this environment's fake module and clear cached entries in the requested namespaces.
 ---Only one environment may be installed in a Lua process at a time. A repeated or
 ---conflicting installation raises an error without changing the active environment.
@@ -99,6 +142,7 @@ end
 ---@return nil
 function Environment:install(options)
   local state = assert(private_state[self], "invalid Weztest environment")
+  assert(not state.destroyed, "cannot install a destroyed environment")
   assert(not state.installed, "environment is already installed")
   assert(active_environment == nil, "another environment is already installed")
 
@@ -137,6 +181,8 @@ function Environment:uninstall()
   end
 
   local snapshot = assert(state.installation, "missing installation snapshot")
+  local failures = run_hooks(state.hooks.uninstall)
+  state.hooks.uninstall = {}
   ---@type table<string, any>
   local loaded = package.loaded
   remove_matching_modules(snapshot.namespaces)
@@ -150,6 +196,60 @@ function Environment:uninstall()
   if active_environment == self then
     active_environment = nil
   end
+  report_failures("uninstall", failures)
+end
+
+---Destroy this environment permanently, uninstalling it first when active.
+---Registered hooks run in reverse order. Cleanup completes before hook errors
+---are reported; repeated calls are harmless.
+---@param self WeztestEnvironment
+---@return nil
+function Environment:destroy()
+  local state = assert(private_state[self], "invalid Weztest environment")
+  if state.destroyed then
+    return
+  end
+  state.destroyed = true
+
+  ---@type string[]
+  local failures = {}
+  if state.installed then
+    local ok, failure = pcall(self.uninstall, self)
+    if not ok then
+      failures[#failures + 1] = tostring(failure)
+    end
+  end
+
+  append_failures(failures, run_hooks(state.hooks.destroy))
+  state.hooks.destroy = {}
+  report_failures("destroy", failures)
+end
+
+---Register a cleanup hook for installation resources during `uninstall()`.
+---Internal hook for Weztest subsystems, not part of the public environment API.
+---@param env WeztestEnvironment
+---@param hook function
+---@return nil
+function M.on_uninstall(env, hook)
+  local state = assert(private_state[env], "invalid Weztest environment")
+  assert(state.installed, "uninstall hooks require an installed environment")
+  assert(type(hook) == "function", "cleanup hook must be a function")
+  state.hooks.uninstall[#state.hooks.uninstall + 1] = hook
+end
+
+---Register a cleanup hook for environment resources during `destroy()`.
+---Internal hook for Weztest subsystems, not part of the public environment API.
+---@param env WeztestEnvironment
+---@param hook function
+---@return nil
+function M.on_destroy(env, hook)
+  local state = assert(private_state[env], "invalid Weztest environment")
+  assert(
+    not state.destroyed,
+    "cannot register a hook on a destroyed environment"
+  )
+  assert(type(hook) == "function", "cleanup hook must be a function")
+  state.hooks.destroy[#state.hooks.destroy + 1] = hook
 end
 
 --[[ Lifecycle state stays outside the environment so callers cannot alter
@@ -166,6 +266,11 @@ function M.new()
   }
   private_state[env] = {
     installed = false,
+    destroyed = false,
+    hooks = {
+      uninstall = {},
+      destroy = {},
+    },
   }
   return setmetatable(env, Environment)
 end

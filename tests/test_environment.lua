@@ -118,4 +118,107 @@ describe("weztest environment", function()
     env:uninstall()
     package.loaded.wezterm = previous
   end)
+
+  test("destroy uninstalls an active environment", function()
+    local previous = package.loaded.wezterm
+    local env = weztest.new()
+    env:install()
+
+    env:destroy()
+    assert.equal(previous, package.loaded.wezterm)
+    assert.has_error(function()
+      env:install()
+    end)
+    env:destroy()
+    package.loaded.wezterm = previous
+  end)
+
+  test("destroy is terminal for an uninstalled environment", function()
+    local env = weztest.new()
+
+    env:destroy()
+    env:destroy()
+    assert.has_error(function()
+      env:install()
+    end)
+  end)
+
+  test("runs hooks at their lifecycle boundaries", function()
+    local environment = require("weztest.environment")
+    local previous = package.loaded.wezterm
+    local env = weztest.new()
+    ---@type string[]
+    local calls = {}
+
+    environment.on_destroy(env, function()
+      calls[#calls + 1] = "destroy"
+    end)
+    env:install()
+    environment.on_uninstall(env, function()
+      calls[#calls + 1] = "uninstall"
+    end)
+    env:uninstall()
+    assert.same({ "uninstall" }, calls)
+
+    env:destroy()
+    assert.same({ "uninstall", "destroy" }, calls)
+    assert.equal(previous, package.loaded.wezterm)
+  end)
+
+  test("registering hooks enforces lifecycle boundaries", function()
+    local environment = require("weztest.environment")
+    local uninstalled = weztest.new()
+    local destroyed = weztest.new()
+    destroyed:destroy()
+
+    assert.has_error(function()
+      environment.on_uninstall(uninstalled, function() end)
+    end)
+    assert.has_error(function()
+      environment.on_destroy(destroyed, function() end)
+    end)
+  end)
+
+  test(
+    "destroy runs cleanup hooks and restores the cache before reporting errors",
+    function()
+      local environment = require("weztest.environment")
+      local previous = package.loaded.wezterm
+      local env = weztest.new()
+      ---@type string[]
+      local calls = {}
+
+      env:install()
+      environment.on_uninstall(env, function()
+        calls[#calls + 1] = "install-first"
+        error("uninstall hook failed")
+      end)
+      environment.on_uninstall(env, function()
+        calls[#calls + 1] = "install-second"
+      end)
+      environment.on_destroy(env, function()
+        calls[#calls + 1] = "environment-first"
+        error("destroy hook failed")
+      end)
+      environment.on_destroy(env, function()
+        calls[#calls + 1] = "environment-second"
+      end)
+
+      local ok = pcall(function()
+        env:destroy()
+      end)
+      assert.is_false(ok)
+      assert.same({
+        "install-second",
+        "install-first",
+        "environment-second",
+        "environment-first",
+      }, calls)
+      assert.equal(previous, package.loaded.wezterm)
+      assert.has_no_error(function()
+        env:destroy()
+      end)
+      package.loaded.wezterm = previous
+    end
+  )
 end)
