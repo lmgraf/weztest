@@ -18,6 +18,8 @@
 
 ---@class WeztestEnvironment
 ---@field wezterm table<string, any> Stable fake module table owned by this environment.
+---@field observed WeztestObservations Per-environment fake observations.
+---@field controls WeztestControls Test-only per-environment controls.
 local Environment = {}
 Environment.__index = Environment
 
@@ -263,6 +265,8 @@ function M.new()
   ---@type WeztestEnvironment
   local env = {
     wezterm = {},
+    observed = {},
+    controls = {},
   }
   private_state[env] = {
     installed = false,
@@ -274,6 +278,7 @@ function M.new()
   }
   require("weztest.global").attach(env)
   require("weztest.actions").attach(env)
+  require("weztest.helpers").attach(env)
   return setmetatable(env, Environment)
 end
 
